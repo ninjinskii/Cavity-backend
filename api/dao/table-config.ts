@@ -70,8 +70,10 @@ export const dataTables: TableConfig[] = [
 ];
 
 export const syncTableMap = Object.fromEntries(
-  dataTables.map((config) => [
-    config.route.replace("/", ""),
-    config.table,
+  dataTables.flatMap((config) => [
+    // Older clients use the REST route name (for example "qgrape").
+    [config.route.replace("/", ""), config.table],
+    // The one-shot Android sync payload uses database table names.
+    [config.table, config.table],
   ]),
 );

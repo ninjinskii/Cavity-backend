@@ -213,6 +213,8 @@ describe("Data controller", () => {
     it("syncs only the authenticated account's data", async () => {
       fakeRequestBody(mockContext, {
         county: [{ id: 7, name: "Bourgogne", prefOrder: 1, account_id: 999 }],
+        f_review: [{ bottleId: 8, reviewId: 9, value: 2, account_id: 999 }],
+        history_entry: [{ id: 10, comment: "Test", account_id: 999 }],
       });
 
       const jwtSpy = simpleStubAsync(jwtService, "verify", { account_id: "1" });
@@ -224,6 +226,8 @@ describe("Data controller", () => {
         assertSpyCall(syncSpy, 0, {
           args: [1, {
             county: [{ id: 7, name: "Bourgogne", prefOrder: 1, account_id: 1 }],
+            f_review: [{ bottleId: 8, reviewId: 9, value: 2, account_id: 1 }],
+            history_entry: [{ id: 10, comment: "Test", account_id: 1 }],
           }],
         });
         assertStatusEquals(mockContext, 200);
