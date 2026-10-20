@@ -1,4 +1,4 @@
-import { Context, Status } from "@oak/oak";
+import { Context, Status } from "../http/context.ts";
 
 export function json(
   ctx: Context,
@@ -7,7 +7,6 @@ export function json(
 ): void {
   ctx.response.status = statusCode || 200;
   // Response can actually contain pretty much anything
-  // deno-lint-ignore no-explicit-any
   ctx.response.body = response as any;
 }
 

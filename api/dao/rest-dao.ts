@@ -1,6 +1,6 @@
-import * as logger from "@std/log";
-import { Client } from "postgres";
-import { SupabaseClient } from "supabase";
+import * as logger from "../util/logger.ts";
+import { Client } from "../infrastructure/postgres-client.ts";
+import { SupabaseClient } from "@supabase/supabase-js";
 import { filterIgnoredFields, toCamelCase, toSnakeCase } from "../util/transform-data.ts";
 
 export interface RestDaoConfig {
@@ -163,7 +163,7 @@ export class SupabaseRestDao<T> implements RestDao<T> {
       throw response.error;
     }
 
-    return response.data.map((object) => toCamelCase(object));
+    return response.data.map((object: T) => toCamelCase(object));
   }
 
   async insert(objects: T[]): Promise<void> {

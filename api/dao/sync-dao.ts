@@ -1,5 +1,5 @@
-import { Client } from "postgres";
-import { SupabaseClient } from "supabase";
+import { Client } from "../infrastructure/postgres-client.ts";
+import { SupabaseClient } from "@supabase/supabase-js";
 import { filterIgnoredFields, toSnakeCase } from "../util/transform-data.ts";
 import { TableConfig } from "./table-config.ts";
 

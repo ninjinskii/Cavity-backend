@@ -15,7 +15,8 @@ services:
       - proxy
     volumes:
       - ./:/app
-      - deno-kv:/deno-dir/location_data
+      - /app/node_modules
+    command: npm run dev
     ports:
       - 8000:8000
     environment:
@@ -44,6 +45,3 @@ services:
 networks:
   proxy:
     external: true
-
-volumes:
-  deno-kv:

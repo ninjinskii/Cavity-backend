@@ -1,111 +1,72 @@
-import * as logger from "@std/log";
+import * as logger from "../util/logger.ts";
+import { Client } from "./postgres-client.ts";
 
-export interface RateLimitRule {
-  name: string;
-  limit: number;
-  windowMs: number;
-}
-
-export interface RateLimitResult {
-  allowed: boolean;
-  retryAfterSeconds: number;
-}
-
-interface Counter {
-  count: number;
-  expiresAt: number;
-}
-
-const MAX_TRANSACTION_RETRIES = 3;
+export interface RateLimitRule { name: string; limit: number; windowMs: number; }
+export interface RateLimitResult { allowed: boolean; retryAfterSeconds: number; }
 
 export class RateLimiter {
-  constructor(private kv: Deno.Kv) {}
+  constructor(private readonly db: Client) {}
 
-  async check(
-    rule: RateLimitRule,
-    ip: string,
-    identifier?: string,
-  ): Promise<RateLimitResult> {
+  async check(rule: RateLimitRule, ip: string, identifier?: string): Promise<RateLimitResult> {
     const now = Date.now();
     const windowStart = Math.floor(now / rule.windowMs) * rule.windowMs;
     const windowEnd = windowStart + rule.windowMs;
     const retryAfterSeconds = Math.max(1, Math.ceil((windowEnd - now) / 1000));
-    const keys = [
-      ["rate-limit", "v1", rule.name, "ip", await digest(ip), windowStart],
-    ];
+    const subjects = [{ scope: "ip", digest: await digest(ip) }];
+    if (identifier) subjects.push({ scope: "identifier", digest: await digest(identifier) });
+    subjects.sort((a, b) => `${a.scope}:${a.digest}`.localeCompare(`${b.scope}:${b.digest}`));
 
-    if (identifier) {
-      keys.push([
-        "rate-limit",
-        "v1",
-        rule.name,
-        "identifier",
-        await digest(identifier),
-        windowStart,
-      ]);
-    }
-
-    for (let attempt = 0; attempt < MAX_TRANSACTION_RETRIES; attempt++) {
-      const entries = await Promise.all(keys.map((key) => this.kv.get<Counter>(key)));
-      const counters = entries.map((entry) => entry.value);
-
-      if (counters.some((counter) => counter && counter.count >= rule.limit)) {
-        return { allowed: false, retryAfterSeconds };
+    const tx = this.db.createTransaction(`rate_limit_${rule.name}`);
+    try {
+      await tx.begin();
+      for (const subject of subjects) {
+        const key = `${rule.name}:${subject.scope}:${subject.digest}:${windowStart}`;
+        await tx.queryObject({ text: "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", args: [key] });
       }
-
-      const nextCounter: Counter = {
-        count: 1,
-        expiresAt: windowEnd,
-      };
-      const operation = this.kv.atomic();
-      entries.forEach((entry, index) => {
-        operation.check(entry);
-        operation.set(
-          keys[index],
-          entry.value ? { count: entry.value.count + 1, expiresAt: windowEnd } : nextCounter,
-          { expireIn: rule.windowMs + 60_000 },
-        );
-      });
-
-      const result = await operation.commit();
-      if (result.ok) {
-        return { allowed: true, retryAfterSeconds };
+      for (const subject of subjects) {
+        const result = await tx.queryObject<{ count: number }>({
+          text: `SELECT count FROM public.rate_limit_counter
+                 WHERE rule = $1 AND scope = $2 AND subject_digest = $3 AND window_start = $4`,
+          args: [rule.name, subject.scope, subject.digest, windowStart],
+        });
+        if ((result.rows[0]?.count ?? 0) >= rule.limit) {
+          await tx.commit();
+          return { allowed: false, retryAfterSeconds };
+        }
       }
+      for (const subject of subjects) {
+        await tx.queryObject({
+          text: `INSERT INTO public.rate_limit_counter AS counter (rule, scope, subject_digest, window_start, count, expires_at)
+                 VALUES ($1, $2, $3, $4, 1, $5)
+                 ON CONFLICT (rule, scope, subject_digest, window_start)
+                 DO UPDATE SET count = counter.count + 1`,
+          args: [rule.name, subject.scope, subject.digest, windowStart, new Date(windowEnd + 60_000)],
+        });
+      }
+      await tx.commit();
+      if (Math.random() < 0.001) {
+        this.db.queryObject({ text: "DELETE FROM public.rate_limit_counter WHERE expires_at < NOW()" })
+          .catch((error) => logger.warn(`Rate limit cleanup failed: ${error}`));
+      }
+      return { allowed: true, retryAfterSeconds };
+    } catch (error) {
+      try { await tx.rollback(); }
+      catch (rollbackError) { logger.error(`Rate limit rollback failed: ${rollbackError}`); }
+      throw error;
     }
-
-    throw new Error(`Rate limit transaction contention for ${rule.name}`);
-  }
-
-  static async open(): Promise<RateLimiter> {
-    return new RateLimiter(await Deno.openKv());
   }
 }
 
 export class NoopRateLimiter extends RateLimiter {
-  constructor() {
-    super(null as unknown as Deno.Kv);
-  }
-
-  override check(
-    _rule: RateLimitRule,
-    _ip: string,
-    _identifier?: string,
-  ): Promise<RateLimitResult> {
+  constructor() { super(null as unknown as Client); }
+  override check(_rule: RateLimitRule, _ip: string, _identifier?: string): Promise<RateLimitResult> {
     return Promise.resolve({ allowed: true, retryAfterSeconds: 0 });
   }
 }
 
-export async function checkRateLimit(
-  rateLimiter: RateLimiter,
-  rule: RateLimitRule,
-  ip: string,
-  identifier: string | undefined,
-): Promise<RateLimitResult> {
-  try {
-    return await rateLimiter.check(rule, ip, identifier);
-  } catch (error) {
-    // Rate limiting is deliberately fail-open: an outage in KV must not take
-    // the authentication system down. The event remains visible in logs.
+export async function checkRateLimit(rateLimiter: RateLimiter, rule: RateLimitRule, ip: string, identifier: string | undefined): Promise<RateLimitResult> {
+  try { return await rateLimiter.check(rule, ip, identifier); }
+  catch (error) {
     logger.error(`Rate limiter unavailable for ${rule.name}: ${error}`);
     return { allowed: true, retryAfterSeconds: 0 };
   }
@@ -113,32 +74,21 @@ export async function checkRateLimit(
 
 export function clientIp(headers: Headers): string {
   const forwardedFor = headers.get("x-forwarded-for");
-  if (forwardedFor) {
-    return forwardedFor.split(",")[0].trim();
-  }
-
+  if (forwardedFor) return forwardedFor.split(",")[0].trim();
   return headers.get("x-real-ip")?.trim() || "unknown";
 }
 
 export function normalizeIdentifier(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
-  const normalized = value.trim().toLowerCase();
-  return normalized || undefined;
+  return value.trim().toLowerCase() || undefined;
 }
 
 export async function digest(value: string): Promise<string> {
-  const bytes = new TextEncoder().encode(value);
-  const hash = await crypto.subtle.digest("SHA-256", bytes);
-  return [...new Uint8Array(hash)]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export function rateLimitResponse(
-  response: { headers: Headers; status: number; body: unknown },
-  retryAfterSeconds: number,
-  message: string,
-): void {
+export function rateLimitResponse(response: { headers: Headers; status: number; body: unknown }, retryAfterSeconds: number, message: string): void {
   response.status = 429;
   response.headers.set("Retry-After", retryAfterSeconds.toString());
   response.body = { message };

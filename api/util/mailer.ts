@@ -7,7 +7,7 @@ export default async function sendMail(
   errorReporter: ErrorReporter,
   html = false,
 ) {
-  const { SENDINBLUE_API_KEY } = Deno.env.toObject();
+  const SENDINBLUE_API_KEY = process.env.SENDINBLUE_API_KEY || "";
 
   const mail = {
     sender: {

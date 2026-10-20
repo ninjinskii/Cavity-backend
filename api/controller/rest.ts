@@ -1,5 +1,5 @@
-import { Context, Router } from "@oak/oak";
-import * as logger from "@std/log";
+import { Context, Router } from "../http/context.ts";
+import * as logger from "../util/logger.ts";
 import Controller from "./controller.ts";
 import { Authenticator } from "../infrastructure/authenticator.ts";
 import { json, success } from "../util/api-response.ts";
@@ -146,8 +146,7 @@ export class DataController extends Controller {
         }
 
         // We just use this to delete a property on a unknown type. If it doesnt exists nothing changes
-        // deno-lint-ignore no-explicit-any
-        const objects = await dao.selectByAccountId(accountId) as any[];
+              const objects = await dao.selectByAccountId(accountId) as any[];
         objects.forEach((obj) => delete obj["accountId"]);
 
         json(ctx, objects);

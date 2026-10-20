@@ -1,7 +1,7 @@
-import { afterAll, beforeEach, describe, it } from "@std/testing/bdd";
-import { assertSpyCall, assertSpyCalls, returnsNext, spy, stub } from "@std/testing/mock";
-import { Context, testing } from "@oak/oak";
-import { SupabaseClient } from "supabase";
+import { after, beforeEach, describe, it } from "node:test";
+import { assertSpyCall, assertSpyCalls, returnsNext, spy, stub } from "../../util/test-mocks.ts";
+import { Context, testing } from "../../http/context.ts";
+import { SupabaseClient } from "@supabase/supabase-js";
 
 const { createMockContext } = testing;
 import { AccountController } from "../account.ts";
@@ -345,7 +345,7 @@ describe("Account controller", () => {
   describe("postAccount", () => {
     const fetchTemp = globalThis.fetch;
 
-    afterAll(() => {
+    after(() => {
       globalThis.fetch = fetchTemp;
     });
 
@@ -769,7 +769,7 @@ describe("Account controller", () => {
   describe("recoverAccount", () => {
     const fetchTemp = globalThis.fetch;
 
-    afterAll(() => {
+    after(() => {
       globalThis.fetch = fetchTemp;
     });
 

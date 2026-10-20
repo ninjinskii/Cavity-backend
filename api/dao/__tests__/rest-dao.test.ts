@@ -1,7 +1,7 @@
-import { assertEquals, assertRejects } from "@std/assert";
-import { describe, it } from "@std/testing/bdd";
-import { returnsNext, stub } from "@std/testing/mock";
-import { Client, Transaction } from "postgres";
+import { assertEquals, assertRejects } from "../../util/test-assert.ts";
+import { describe, it } from "node:test";
+import { returnsNext, stub } from "../../util/test-mocks.ts";
+import { Client, Transaction } from "../../infrastructure/postgres-client.ts";
 import { PostgresClientRestDao } from "../rest-dao.ts";
 import { simpleStubAsync, spyContext } from "../../util/test-utils.ts";
 
