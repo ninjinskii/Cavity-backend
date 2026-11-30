@@ -1,4 +1,3 @@
-// deno-lint-ignore-file no-window
 function checkPassword() {
   const pwdEl = document.getElementById("pwd");
   const pwdConfEl = document.getElementById("pwdconf");
@@ -8,7 +7,6 @@ function checkPassword() {
 }
 
 // This is used by the html page
-// deno-lint-ignore no-unused-vars
 function submit() {
   const pwdEl = document.getElementById("pwd");
   const alert = document.getElementById("alert");

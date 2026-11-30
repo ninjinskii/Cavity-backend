@@ -1,13 +1,13 @@
-import { beforeEach, describe, it } from "@std/testing/bdd";
-import { assertSpyCall, assertSpyCalls, spy } from "@std/testing/mock";
-import { Context, testing } from "@oak/oak";
-import { SupabaseClient } from "supabase";
+import { beforeEach, describe, it } from "node:test";
+import { assertSpyCall, assertSpyCalls, spy } from "../../util/test-mocks.ts";
+import { Context, testing } from "../../http/context.ts";
+import { Client } from "../../infrastructure/mysql-client.ts";
 
 const { createMockContext } = testing;
 import { EnTranslations } from "../../i18n/translatable.ts";
 import { Account } from "../../model/account.ts";
 import { JwtServiceImpl } from "../../infrastructure/jwt-service.ts";
-import { SupabaseAccountDao } from "../../dao/account-dao.ts";
+import { MysqlAccountDao } from "../../dao/account-dao.ts";
 import PasswordService from "../../infrastructure/password-service.ts";
 import { AuthController } from "../auth.ts";
 import {
@@ -23,11 +23,11 @@ import { FakeErrorReporter } from "../../infrastructure/error-reporter.ts";
 import { BaseAuthenticator } from "../../infrastructure/authenticator.ts";
 
 const $t = new EnTranslations();
-const client = {} as SupabaseClient;
+const client = {} as Client;
 const jwtService = await JwtServiceImpl.newInstance("secret");
 const errorReporter = new FakeErrorReporter();
 const router = new FakeRouter();
-const accountDao = new SupabaseAccountDao(client);
+const accountDao = new MysqlAccountDao(client);
 accountDao.selectSessionVersion = () => Promise.resolve("test-session-version");
 const authenticator = new BaseAuthenticator(jwtService, errorReporter, accountDao);
 

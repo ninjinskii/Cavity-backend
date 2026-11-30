@@ -1,5 +1,4 @@
-import { Client } from "postgres";
-import { SupabaseClient } from "supabase";
+import { Client } from "../infrastructure/mysql-client.ts";
 import { Account } from "../model/account.ts";
 import { toSnakeCase } from "../util/transform-data.ts";
 
@@ -53,7 +52,7 @@ export interface AccountDao {
   deleteById(id: number): Promise<void>;
 }
 
-export class PostgresClientAccountDao implements AccountDao {
+export class MysqlAccountDao implements AccountDao {
   private readonly table = "account";
 
   constructor(private client: Client) {}
@@ -63,7 +62,7 @@ export class PostgresClientAccountDao implements AccountDao {
     const { rows } = await this.client.queryObject<AccountWithEmail>({
       args: [id],
       camelCase: true,
-      text: `SELECT ${fields.join(", ")} FROM ${this.table} WHERE id = $1;`,
+      text: `SELECT ${fields.join(", ")} FROM ${this.table} WHERE id = ?;`,
     });
 
     return rows;
@@ -74,7 +73,7 @@ export class PostgresClientAccountDao implements AccountDao {
     const { rows } = await this.client.queryObject<AccountWithId>({
       args: [email],
       camelCase: true,
-      text: `SELECT ${fields.join(", ")} FROM ${this.table} WHERE email = $1;`,
+      text: `SELECT ${fields.join(", ")} FROM ${this.table} WHERE email = ?;`,
     });
 
     return rows;
@@ -92,7 +91,7 @@ export class PostgresClientAccountDao implements AccountDao {
     const { rows } = await this.client.queryObject<AccountWithPassword>({
       args: [email],
       camelCase: true,
-      text: `SELECT ${fields.join(", ")} FROM ${this.table} WHERE email = $1;`,
+      text: `SELECT ${fields.join(", ")} FROM ${this.table} WHERE email = ?;`,
     });
 
     return rows;
@@ -102,7 +101,7 @@ export class PostgresClientAccountDao implements AccountDao {
     const { rows } = await this.client.queryObject<{ sessionVersion: string }>({
       args: [id],
       camelCase: true,
-      text: `SELECT session_version FROM ${this.table} WHERE id = $1;`,
+      text: `SELECT session_version FROM ${this.table} WHERE id = ?;`,
     });
 
     return rows[0]?.sessionVersion ?? null;
@@ -113,7 +112,7 @@ export class PostgresClientAccountDao implements AccountDao {
     return this.client.queryObject({
       args: [email],
       camelCase: true,
-      text: `UPDATE ${this.table} SET ${column} = NULL WHERE email = $1;`,
+      text: `UPDATE ${this.table} SET ${column} = NULL WHERE email = ?;`,
     }) as Promise<never>;
   }
 
@@ -122,7 +121,7 @@ export class PostgresClientAccountDao implements AccountDao {
     return this.client.queryObject({
       args: [token, email],
       camelCase: true,
-      text: `UPDATE ${this.table} SET ${column} = $1 WHERE email = $2;`,
+      text: `UPDATE ${this.table} SET ${column} = ? WHERE email = ?;`,
     }) as Promise<never>;
   }
 
@@ -131,8 +130,8 @@ export class PostgresClientAccountDao implements AccountDao {
       args: [password, token, sessionVersion],
       camelCase: true,
       text: `UPDATE ${this.table}
-             SET password = $1, reset_token = NULL, session_version = $3
-             WHERE reset_token = $2;`,
+             SET password = ?, reset_token = NULL, session_version = ?
+             WHERE reset_token = ?;`,
     }) as Promise<never>;
   }
 
@@ -156,21 +155,21 @@ export class PostgresClientAccountDao implements AccountDao {
 
     return this.client.queryObject({
       args: [lastUser, lastUpdateTime, accountId],
-      text: `UPDATE ${this.table} SET ${column1} = $1, ${column2} = $2 WHERE id = $3;`,
+      text: `UPDATE ${this.table} SET ${column1} = ?, ${column2} = ? WHERE id = ?;`,
     }) as Promise<never>;
   }
 
   deleteByEmail(email: string): Promise<void> {
     return this.client.queryObject({
       args: [email],
-      text: `DELETE FROM ${this.table} WHERE email = $1;`,
+      text: `DELETE FROM ${this.table} WHERE email = ?;`,
     }) as Promise<never>;
   }
 
   deleteById(accountId: number): Promise<void> {
     return this.client.queryObject({
       args: [accountId],
-      text: `DELETE FROM ${this.table} WHERE id = $1;`,
+      text: `DELETE FROM ${this.table} WHERE id = ?;`,
     }) as Promise<never>;
   }
 
@@ -187,7 +186,7 @@ export class PostgresClientAccountDao implements AccountDao {
       const objectPreparedValuesArray = [];
 
       for (const value of Object.values(snakeCasedObject)) {
-        objectPreparedValuesArray.push(`$${preparedArgsCounter++}`);
+        objectPreparedValuesArray.push("?");
         values.push(value);
       }
 
@@ -196,150 +195,5 @@ export class PostgresClientAccountDao implements AccountDao {
 
     const preparedValues = preparedValuesArray.join(", ");
     return { statement: `(${fields}) VALUES ${preparedValues}`, actualValues: values };
-  }
-}
-
-export class SupabaseAccountDao implements AccountDao {
-  constructor(private supabaseClient: SupabaseClient) {}
-
-  async selectById(
-    id: number,
-  ): Promise<
-    Pick<
-      Account,
-      "email" | "registrationCode" | "lastUser" | "lastUpdateTime"
-    >[]
-  > {
-    const response = await this.supabaseClient
-      .from("account")
-      .select(
-        "email, registrationCode:registration_code, lastUser:last_user, lastUpdateTime:last_update_time",
-      )
-      .eq("id", id);
-
-    return this.processSupabaseResponse(response);
-  }
-
-  async selectByEmail(email: string): Promise<AccountWithId[]> {
-    const response = await this.supabaseClient
-      .from("account")
-      .select("id, registrationCode:registration_code, sessionVersion:session_version")
-      .eq("email", email);
-
-    return this.processSupabaseResponse(response);
-  }
-
-  async selectByEmailWithPassword(email: string): Promise<AccountWithPassword[]> {
-    const response = await this.supabaseClient
-      .from("account")
-      .select(
-        "id, registrationCode:registration_code, password, lastUser:last_user, lastUpdateTime:last_update_time, sessionVersion:session_version",
-      )
-      .eq("email", email);
-
-    return this.processSupabaseResponse(response);
-  }
-
-  async selectSessionVersion(id: number): Promise<string | null> {
-    const response = await this.supabaseClient
-      .from("account")
-      .select("sessionVersion:session_version")
-      .eq("id", id)
-      .maybeSingle();
-
-    const account = this.processSupabaseResponse<{ sessionVersion: string } | null>(response);
-    return account?.sessionVersion ?? null;
-  }
-
-  async register(email: string): Promise<never> {
-    const response = await this.supabaseClient
-      .from("account")
-      .update({ registration_code: null })
-      .eq("email", email);
-
-    return this.processSupabaseResponse(response);
-  }
-
-  async setPendingRecovery(email: string, token: string): Promise<never> {
-    const response = await this.supabaseClient
-      .from("account")
-      .update({ reset_token: token })
-      .eq("email", email);
-
-    return this.processSupabaseResponse(response);
-  }
-
-  async recover(password: string, token: string, sessionVersion: string): Promise<never> {
-    const response = await this.supabaseClient
-      .from("account")
-      .update({ password, reset_token: null, session_version: sessionVersion })
-      .eq("reset_token", token);
-
-    return this.processSupabaseResponse(response);
-  }
-
-  async insert(
-    accounts: { email: string; password: string; registrationCode: number; sessionVersion: string }[],
-  ): Promise<void> {
-    const renamed = accounts.map((account) => ({
-      email: account.email,
-      password: account.password,
-      registration_code: account.registrationCode,
-      session_version: account.sessionVersion,
-    }));
-
-    const response = await this.supabaseClient
-      .from("account")
-      .insert(renamed);
-
-    if (response.error) {
-      throw response.error;
-    }
-  }
-
-  async updateLastUser(
-    accountId: number,
-    lastUser: string,
-    lastUpdateTime: number,
-  ): Promise<void> {
-    const response = await this.supabaseClient
-      .from("account")
-      .update({ last_user: lastUser, last_update_time: lastUpdateTime })
-      .eq("id", accountId);
-
-    return this.processSupabaseResponse(response);
-  }
-
-  async deleteByEmail(email: string): Promise<void> {
-    const response = await this.supabaseClient
-      .from("account")
-      .delete()
-      .eq("email", email);
-
-    if (response.error) {
-      throw response.error;
-    }
-  }
-
-  async deleteById(id: number): Promise<void> {
-    const response = await this.supabaseClient
-      .from("account")
-      .delete()
-      .eq("id", id);
-
-    if (response.error) {
-      throw response.error;
-    }
-  }
-
-  // TODO: remove this method bc it hides real type return from query thus hiding type
-  private processSupabaseResponse<T>(
-    { data, error }: { data: any; error: any },
-  ): T {
-    if (error) {
-      throw error;
-    }
-
-    return data;
   }
 }

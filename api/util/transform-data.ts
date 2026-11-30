@@ -1,38 +1,24 @@
-import { camelCase, snakeCase } from "case";
-export function toSnakeCase<T>(object: T): T {
-  // deno-lint-ignore no-explicit-any
-  const formatted: any = {};
-
-  for (const key in object) {
-    formatted[snakeCase(key)] = object[key];
-  }
-
-  return formatted;
+function snakeCase(value: string): string {
+  return value.replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/([A-Z])([A-Z][a-z])/g, "$1_$2")
+    .replace(/[\s-]+/g, "_").toLowerCase();
 }
 
-export function filterIgnoredFields<T>(
-  object: T,
-  ignoredFields: string[] = [],
-): T {
-  // deno-lint-ignore no-explicit-any
-  const filtered: any = {};
+function camelCase(value: string): string {
+  return value.replace(/[_\s-]+([a-zA-Z0-9])/g, (_, char: string) => char.toUpperCase());
+}
 
-  for (const key in object) {
-    if (!ignoredFields.includes(key)) {
-      filtered[key] = object[key];
-    }
-  }
+export function toSnakeCase<T>(object: T): T {
+  return Object.fromEntries(Object.entries(object as Record<string, unknown>)
+    .map(([key, value]) => [snakeCase(key), value])) as T;
+}
 
-  return filtered;
+export function filterIgnoredFields<T>(object: T, ignoredFields: string[] = []): T {
+  return Object.fromEntries(Object.entries(object as Record<string, unknown>)
+    .filter(([key]) => !ignoredFields.includes(key))) as T;
 }
 
 export function toCamelCase<T>(object: T): T {
-  // deno-lint-ignore no-explicit-any
-  const formatted: any = {};
-
-  for (const key in object) {
-    formatted[camelCase(key)] = object[key];
-  }
-
-  return formatted;
+  return Object.fromEntries(Object.entries(object as Record<string, unknown>)
+    .map(([key, value]) => [camelCase(key), value])) as T;
 }

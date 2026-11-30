@@ -2,6 +2,7 @@ export interface TableConfig {
   route: string;
   table: string;
   ignoredFields?: string[];
+  booleanFields?: string[];
 }
 
 export const dataTables: TableConfig[] = [
@@ -16,6 +17,7 @@ export const dataTables: TableConfig[] = [
   {
     route: "/bottle",
     table: "bottle",
+    booleanFields: ["selected"],
   },
   {
     route: "/friend",
@@ -44,6 +46,7 @@ export const dataTables: TableConfig[] = [
   {
     route: "/tasting",
     table: "tasting",
+    booleanFields: ["isMidday", "done"],
   },
   {
     route: "/tag",
@@ -70,8 +73,10 @@ export const dataTables: TableConfig[] = [
 ];
 
 export const syncTableMap = Object.fromEntries(
-  dataTables.map((config) => [
-    config.route.replace("/", ""),
-    config.table,
+  dataTables.flatMap((config) => [
+    // Older clients use the REST route name (for example "qgrape").
+    [config.route.replace("/", ""), config.table],
+    // The one-shot Android sync payload uses database table names.
+    [config.table, config.table],
   ]),
 );

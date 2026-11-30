@@ -1,0 +1,36 @@
+{
+  "name": "@cavity/backend",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "dev": "tsx watch api/main.ts",
+    "build": "node scripts/build.mjs",
+    "start": "node dist/api/main.js",
+    "test": "node --import tsx --test api/*/__tests__/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint api"
+  },
+  "dependencies": {
+    "@sentry/node": "8.55.0",
+    "bcryptjs": "2.4.3",
+    "express": "5.2.1",
+    "jose": "6.0.0",
+    "mysql2": "^3.26.0",
+    "tsx": "4.20.0"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "2.4.6",
+    "@types/express": "5.0.0",
+    "@types/node": "24.0.0",
+    "@types/pg": "^8.23.1",
+    "@typescript-eslint/parser": "8.40.0",
+    "esbuild": "^0.27.7",
+    "eslint": "9.34.0",
+    "pg": "^8.23.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,5 +1,5 @@
-import { Context } from "@oak/oak";
-import * as logger from "@std/log";
+import { Context } from "../http/context.ts";
+import * as logger from "../util/logger.ts";
 import { Translatable } from "../i18n/translatable.ts";
 import { ErrorReporter } from "./error-reporter.ts";
 import { JwtCreateOptions, JwtService } from "./jwt-service.ts";

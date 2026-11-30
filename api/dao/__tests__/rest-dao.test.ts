@@ -1,16 +1,31 @@
-import { assertEquals, assertRejects } from "@std/assert";
-import { describe, it } from "@std/testing/bdd";
-import { returnsNext, stub } from "@std/testing/mock";
-import { Client, Transaction } from "postgres";
-import { PostgresClientRestDao } from "../rest-dao.ts";
+import { assertEquals, assertRejects } from "../../util/test-assert.ts";
+import { describe, it } from "node:test";
+import { returnsNext, stub } from "../../util/test-mocks.ts";
+import { Client, Transaction } from "../../infrastructure/mysql-client.ts";
+import { MysqlRestDao } from "../rest-dao.ts";
 import { simpleStubAsync, spyContext } from "../../util/test-utils.ts";
 
 const client = {} as Client;
 
-describe("PostgresClientRestDao", () => {
+describe("MysqlRestDao", () => {
   describe("selectByAccountId", () => {
+    it("converts configured MySQL boolean columns in API rows", async () => {
+      const dao = new MysqlRestDao({ client, table: "bottle", booleanFields: ["selected"] });
+      const clientSpy = simpleStubAsync(client, "queryObject", {
+        rows: [{ id: 1, selected: 1, isFavorite: 1 }, { id: 2, selected: 0, isFavorite: 0 }],
+      });
+
+      const value = await dao.selectByAccountId(1);
+
+      spyContext([clientSpy], () => {
+        assertEquals(value, [
+          { id: 1, selected: true, isFavorite: 1 },
+          { id: 2, selected: false, isFavorite: 0 },
+        ]);
+      });
+    });
     it("returns appropriate data", async () => {
-      const dao = new PostgresClientRestDao({ client, table: "wine" });
+      const dao = new MysqlRestDao({ client, table: "wine" });
       const mockWines = [
         { id: 1, name: "Château Margaux", accountId: 1 },
         { id: 2, name: "Penfolds Grange", accountId: 1 },
@@ -30,7 +45,7 @@ describe("PostgresClientRestDao", () => {
 
   describe("insert", () => {
     it("should insert objects correctly", async () => {
-      const dao = new PostgresClientRestDao({ client, table: "wine" });
+      const dao = new MysqlRestDao({ client, table: "wine" });
       const winesData = [
         { name: "Château Margaux", accountId: 1 },
         { name: "Penfolds Grange", accountId: 1 },
@@ -48,7 +63,7 @@ describe("PostgresClientRestDao", () => {
 
   describe("replaceAllForAccount", () => {
     it("should replace all data with new data", async () => {
-      const dao = new PostgresClientRestDao({ client, table: "wine" });
+      const dao = new MysqlRestDao({ client, table: "wine" });
       const winesData = [
         { name: "Château Margaux", accountId: 1 },
         { name: "Penfolds Grange", accountId: 1 },
@@ -76,7 +91,7 @@ describe("PostgresClientRestDao", () => {
     });
 
     it("should delete all data when empty array is provided", async () => {
-      const dao = new PostgresClientRestDao({ client, table: "wine" });
+      const dao = new MysqlRestDao({ client, table: "wine" });
       const emptyData: unknown[] = [];
 
       const mockTransaction = {
@@ -100,7 +115,7 @@ describe("PostgresClientRestDao", () => {
     });
 
     it("should rethrow original error when rollback fails", async () => {
-      const dao = new PostgresClientRestDao({ client, table: "wine" });
+      const dao = new MysqlRestDao({ client, table: "wine" });
       const winesData = [
         { name: "Château Margaux", accountId: 1 },
       ];
@@ -133,7 +148,7 @@ describe("PostgresClientRestDao", () => {
     });
 
     it("should rollback transaction when an error occurs", async () => {
-      const dao = new PostgresClientRestDao({ client, table: "wine" });
+      const dao = new MysqlRestDao({ client, table: "wine" });
       const winesData = [
         { name: "Château Margaux", accountId: 1 },
       ];
@@ -169,7 +184,7 @@ describe("PostgresClientRestDao", () => {
 
   describe("deleteAllForAccount", () => {
     it("should delete all records for an account", async () => {
-      const dao = new PostgresClientRestDao({ client, table: "wine" });
+      const dao = new MysqlRestDao({ client, table: "wine" });
 
       const clientSpy = simpleStubAsync(client, "queryObject", {});
 

@@ -1,12 +1,12 @@
-import * as logger from "@std/log";
-import { Client } from "postgres";
-import { SupabaseClient } from "supabase";
-import { filterIgnoredFields, toCamelCase, toSnakeCase } from "../util/transform-data.ts";
+import * as logger from "../util/logger.ts";
+import { Client } from "../infrastructure/mysql-client.ts";
+import { toCamelCase, toSnakeCase } from "../util/transform-data.ts";
 
 export interface RestDaoConfig {
-  client: Client | SupabaseClient;
+  client: Client;
   table: string;
   ignoredFields?: string[];
+  booleanFields?: string[];
 }
 
 export interface RestDao<T> {
@@ -17,46 +17,43 @@ export interface RestDao<T> {
 }
 
 export function createRestDao<T>(config: RestDaoConfig): RestDao<T> {
-  if (config.client instanceof Client) {
-    return new PostgresClientRestDao<T>({
-      client: config.client,
-      table: config.table,
-      ignoredFields: config.ignoredFields,
-    });
-  } else {
-    return new SupabaseRestDao<T>({
-      supabaseClient: config.client as SupabaseClient,
-      table: config.table,
-      ignoredFields: config.ignoredFields,
-    });
-  }
+  return new MysqlRestDao<T>(config);
 }
 
-export interface PostgresClientRestDaoConfig {
+export interface MysqlRestDaoConfig {
   client: Client;
   table: string;
   ignoredFields?: string[];
+  booleanFields?: string[];
 }
 
-export class PostgresClientRestDao<T> implements RestDao<T> {
+export class MysqlRestDao<T> implements RestDao<T> {
   private readonly client: Client;
   private readonly table: string;
   private readonly ignoredFields: string[];
+  private readonly booleanFields: string[];
 
-  constructor(config: PostgresClientRestDaoConfig) {
+  constructor(config: MysqlRestDaoConfig) {
     this.client = config.client;
     this.table = config.table;
     this.ignoredFields = config.ignoredFields || [];
+    this.booleanFields = config.booleanFields || [];
   }
 
   async selectByAccountId(accountId: number): Promise<T[]> {
     const { rows } = await this.client.queryObject<T>({
       args: [accountId],
       camelCase: true,
-      text: `SELECT * FROM ${this.table} WHERE account_id = $1;`,
+      text: `SELECT * FROM ${this.table} WHERE account_id = ?;`,
     });
 
-    return rows;
+    return rows.map((row) => {
+      const result = row as Record<string, unknown>;
+      for (const field of this.booleanFields) {
+        if (result[field] !== null && result[field] !== undefined) result[field] = Boolean(result[field]);
+      }
+      return row;
+    });
   }
 
   insert(objects: T[]): Promise<void> {
@@ -70,7 +67,7 @@ export class PostgresClientRestDao<T> implements RestDao<T> {
   deleteAllForAccount(accountId: number): Promise<void> {
     return this.client.queryObject<T>({
       args: [accountId],
-      text: `DELETE FROM ${this.table} WHERE account_id = $1;`,
+      text: `DELETE FROM ${this.table} WHERE account_id = ?;`,
     }) as Promise<unknown> as Promise<void>;
   }
 
@@ -83,7 +80,7 @@ export class PostgresClientRestDao<T> implements RestDao<T> {
       await transaction.begin();
       await transaction.queryObject({
         args: [accountId],
-        text: `DELETE FROM ${this.table} WHERE account_id = $1;`,
+        text: `DELETE FROM ${this.table} WHERE account_id = ?;`,
       });
 
       if (objects.length > 0) {
@@ -112,7 +109,10 @@ export class PostgresClientRestDao<T> implements RestDao<T> {
     // Filter out ignored fields
     const allFields = Object.keys(example);
     const filteredFields = allFields.filter((field) => !this.ignoredFields.includes(field));
-    const fields = filteredFields.join(", ");
+    const fields = filteredFields.map((field) => {
+      if (!/^[a-z_][a-z0-9_]*$/.test(field)) throw new Error("Invalid column name");
+      return `\`${field}\``;
+    }).join(", ");
 
     const values: unknown[] = [];
     const preparedValuesArray: string[] = [];
@@ -124,7 +124,7 @@ export class PostgresClientRestDao<T> implements RestDao<T> {
 
       // Only use filtered fields
       for (const field of filteredFields) {
-        objectPreparedValuesArray.push(`$${preparedArgsCounter++}`);
+        objectPreparedValuesArray.push("?");
         values.push(snakeCasedObject[field]);
       }
 
@@ -133,69 +133,5 @@ export class PostgresClientRestDao<T> implements RestDao<T> {
 
     const preparedValues = preparedValuesArray.join(", ");
     return { statement: `(${fields}) VALUES ${preparedValues}`, actualValues: values };
-  }
-}
-
-export interface SupabaseRestDaoConfig {
-  supabaseClient: SupabaseClient;
-  table: string;
-  ignoredFields?: string[];
-}
-
-export class SupabaseRestDao<T> implements RestDao<T> {
-  private readonly supabaseClient: SupabaseClient;
-  private readonly table: string;
-  private readonly ignoredFields: string[];
-
-  constructor(config: SupabaseRestDaoConfig) {
-    this.supabaseClient = config.supabaseClient;
-    this.table = config.table;
-    this.ignoredFields = config.ignoredFields || [];
-  }
-
-  async selectByAccountId(accountId: number): Promise<T[]> {
-    const response = await this.supabaseClient
-      .from(this.table)
-      .select()
-      .eq("account_id", accountId);
-
-    if (response.error) {
-      throw response.error;
-    }
-
-    return response.data.map((object) => toCamelCase(object));
-  }
-
-  async insert(objects: T[]): Promise<void> {
-    const formatted = objects.map((object) =>
-      filterIgnoredFields(toSnakeCase(object), this.ignoredFields)
-    );
-    const response = await this.supabaseClient
-      .from(this.table)
-      .insert(formatted);
-
-    if (response.error) {
-      throw response.error;
-    }
-  }
-
-  async deleteAllForAccount(accountId: number): Promise<void> {
-    const response = await this.supabaseClient
-      .from(this.table)
-      .delete()
-      .eq("account_id", accountId);
-
-    if (response.error) {
-      throw response.error;
-    }
-  }
-
-  async replaceAllForAccount(accountId: number, objects: T[]): Promise<void> {
-    // Note: Supabase doesn't support transactions in client library
-    // This is best-effort only
-    await this.deleteAllForAccount(accountId);
-    if (objects.length > 0) {
-      await this.insert(objects);
-    }
   }
 }

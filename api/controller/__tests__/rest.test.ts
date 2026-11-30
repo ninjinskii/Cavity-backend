@@ -1,13 +1,13 @@
-import { beforeEach, describe, it } from "@std/testing/bdd";
-import { assertSpyCall, assertSpyCalls, returnsNext, spy, stub } from "@std/testing/mock";
-import { Context, testing } from "@oak/oak";
-import { SupabaseClient } from "supabase";
+import { beforeEach, describe, it } from "node:test";
+import { assertSpyCall, assertSpyCalls, returnsNext, spy, stub } from "../../util/test-mocks.ts";
+import { Context, testing } from "../../http/context.ts";
+import { Client } from "../../infrastructure/mysql-client.ts";
 
 const { createMockContext } = testing;
 import { EnTranslations } from "../../i18n/translatable.ts";
 import { JwtServiceImpl } from "../../infrastructure/jwt-service.ts";
 import { DataController } from "../rest.ts";
-import { SupabaseRestDao } from "../../dao/rest-dao.ts";
+import { MysqlRestDao } from "../../dao/rest-dao.ts";
 import { AccountSyncDao } from "../../dao/sync-dao.ts";
 import {
   assertBodyEquals,
@@ -25,28 +25,28 @@ const $t = new EnTranslations();
 const client = {
   createTransaction() {
     return {
-      begin() {
-      },
-      commit() {
-      },
+      begin() {},
+      commit() {},
+      rollback() {},
+      queryObject() { return Promise.resolve({ rows: [] }); },
     };
   },
-} as unknown as SupabaseClient;
+} as unknown as Client;
 
 const mapper = {
-  "/county": new SupabaseRestDao({ supabaseClient: client, table: "county" }),
-  "/wine": new SupabaseRestDao({ supabaseClient: client, table: "wine" }),
-  "/bottle": new SupabaseRestDao({ supabaseClient: client, table: "bottle" }),
-  "/friend": new SupabaseRestDao({ supabaseClient: client, table: "friend" }),
-  "/grape": new SupabaseRestDao({ supabaseClient: client, table: "grape" }),
-  "/review": new SupabaseRestDao({ supabaseClient: client, table: "review" }),
-  "/qgrape": new SupabaseRestDao({ supabaseClient: client, table: "q_grape" }),
-  "/freview": new SupabaseRestDao({ supabaseClient: client, table: "f_review" }),
-  "/history": new SupabaseRestDao({ supabaseClient: client, table: "history_entry" }),
-  "/tasting": new SupabaseRestDao({ supabaseClient: client, table: "tasting" }),
-  "/tasting-action": new SupabaseRestDao({ supabaseClient: client, table: "tasting_action" }),
-  "/history-x-friend": new SupabaseRestDao({ supabaseClient: client, table: "history_x_friend" }),
-  "/tasting-x-friend": new SupabaseRestDao({ supabaseClient: client, table: "tasting_x_friend" }),
+  "/county": new MysqlRestDao({ client: client, table: "county" }),
+  "/wine": new MysqlRestDao({ client: client, table: "wine" }),
+  "/bottle": new MysqlRestDao({ client: client, table: "bottle" }),
+  "/friend": new MysqlRestDao({ client: client, table: "friend" }),
+  "/grape": new MysqlRestDao({ client: client, table: "grape" }),
+  "/review": new MysqlRestDao({ client: client, table: "review" }),
+  "/qgrape": new MysqlRestDao({ client: client, table: "q_grape" }),
+  "/freview": new MysqlRestDao({ client: client, table: "f_review" }),
+  "/history": new MysqlRestDao({ client: client, table: "history_entry" }),
+  "/tasting": new MysqlRestDao({ client: client, table: "tasting" }),
+  "/tasting-action": new MysqlRestDao({ client: client, table: "tasting_action" }),
+  "/history-x-friend": new MysqlRestDao({ client: client, table: "history_x_friend" }),
+  "/tasting-x-friend": new MysqlRestDao({ client: client, table: "tasting_x_friend" }),
 };
 
 const jwtService = await JwtServiceImpl.newInstance("secret");
@@ -66,7 +66,7 @@ const restController = new DataController({
   errorReporter,
   authenticator,
 });
-const restDao = new SupabaseRestDao({ supabaseClient: client, table: "" });
+const restDao = new MysqlRestDao({ client: client, table: "" });
 
 let mockContext: Context;
 
@@ -85,7 +85,7 @@ describe("Data controller", () => {
       const jwtSpy = simpleStubAsync(jwtService, "verify", { account_id: "1" });
       const deleteSpy = simpleStubAsync(
         restDao,
-        "deleteAllForAccount",
+        "replaceAllForAccount",
         undefined,
       );
       const insertSpy = simpleStubAsync(restDao, "insert", undefined);
@@ -94,14 +94,8 @@ describe("Data controller", () => {
 
       spyContext([jwtSpy, deleteSpy, insertSpy], () => {
         assertSpyCall(jwtSpy, 0, { args: ["zepuifgo"] });
-        assertSpyCall(deleteSpy, 0, { args: [1] });
-        assertSpyCall(insertSpy, 0, {
-          args: [[{ a: "a", b: "b", account_id: 1 }, {
-            a: "c",
-            b: "d",
-            account_id: 1,
-          }]],
-        });
+        assertSpyCall(deleteSpy, 0, { args: [1, [{ a: "a", b: "b", account_id: 1 }, { a: "c", b: "d", account_id: 1 }]] });
+        assertSpyCalls(insertSpy, 0);
         assertStatusEquals(mockContext, 200);
         assertBodyEquals(mockContext, { ok: true });
       });
@@ -133,7 +127,7 @@ describe("Data controller", () => {
       const jwtSpy = simpleStubAsync(jwtService, "verify", { account_id: "1" });
       const deleteSpy = simpleStubAsync(
         restDao,
-        "deleteAllForAccount",
+        "replaceAllForAccount",
         undefined,
       );
       const insertSpy = spy(restDao, "insert");
@@ -142,7 +136,7 @@ describe("Data controller", () => {
 
       spyContext([jwtSpy, deleteSpy, insertSpy], () => {
         assertSpyCalls(jwtSpy, 1);
-        assertSpyCall(deleteSpy, 0, { args: [1] });
+        assertSpyCall(deleteSpy, 0, { args: [1, []] });
         assertSpyCalls(insertSpy, 0);
         assertStatusEquals(mockContext, 200);
         assertBodyEquals(mockContext, { ok: true });
@@ -173,7 +167,7 @@ describe("Data controller", () => {
       const jwtSpy = simpleStubAsync(jwtService, "verify", { account_id: "1" });
       const deleteSpy = stub(
         restDao,
-        "deleteAllForAccount",
+        "replaceAllForAccount",
         returnsNext([Promise.reject("Fail for test purposes")]),
       );
       const insertSpy = spy(restDao, "insert");
@@ -213,6 +207,8 @@ describe("Data controller", () => {
     it("syncs only the authenticated account's data", async () => {
       fakeRequestBody(mockContext, {
         county: [{ id: 7, name: "Bourgogne", prefOrder: 1, account_id: 999 }],
+        f_review: [{ bottleId: 8, reviewId: 9, value: 2, account_id: 999 }],
+        history_entry: [{ id: 10, comment: "Test", account_id: 999 }],
       });
 
       const jwtSpy = simpleStubAsync(jwtService, "verify", { account_id: "1" });
@@ -224,6 +220,8 @@ describe("Data controller", () => {
         assertSpyCall(syncSpy, 0, {
           args: [1, {
             county: [{ id: 7, name: "Bourgogne", prefOrder: 1, account_id: 1 }],
+            f_review: [{ bottleId: 8, reviewId: 9, value: 2, account_id: 1 }],
+            history_entry: [{ id: 10, comment: "Test", account_id: 1 }],
           }],
         });
         assertStatusEquals(mockContext, 200);

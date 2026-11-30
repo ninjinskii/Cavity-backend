@@ -1,4 +1,4 @@
-import * as Sentry from "sentry";
+import * as Sentry from "@sentry/node";
 import { Environment } from "./environment.ts";
 
 export interface ErrorReporter {

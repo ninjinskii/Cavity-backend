@@ -1,7 +1,6 @@
-import { assertEquals } from "@std/assert";
-import { Context } from "@oak/oak";
-import { returnsNext, type Spy, type Stub, stub } from "@std/testing/mock";
-import { Router } from "@oak/oak";
+import { assertEquals } from "./test-assert.ts";
+import { Context, Router } from "../http/context.ts";
+import { returnsNext, type Spy, type Stub, stub } from "./test-mocks.ts";
 
 export function spyContext(spies: Spy[], block: () => void): void {
   try {
@@ -11,7 +10,7 @@ export function spyContext(spies: Spy[], block: () => void): void {
   }
 }
 
-export function simpleStub<T>(
+export function simpleStub<T extends object>(
   object: T,
   method: keyof T,
   returnNext: unknown,
@@ -19,7 +18,7 @@ export function simpleStub<T>(
   return stub(object, method, returnsNext([returnNext] as never));
 }
 
-export function simpleStubAsync<T>(
+export function simpleStubAsync<T extends object>(
   object: T,
   method: keyof T,
   returnNext: unknown,
