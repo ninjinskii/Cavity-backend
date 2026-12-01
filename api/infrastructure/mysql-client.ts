@@ -16,7 +16,8 @@ export class Client {
   }
   async queryObject<T = Record<string, unknown>>(options: QueryOptions): Promise<{ rows: T[] }> {
     const [rows] = await this.pool.execute<RowDataPacket[]>(options.text, (options.args ?? []).map((value) => value === undefined ? null : value) as never[]);
-    return { rows: (options.camelCase ? rows.map(toCamelCase) : rows) as T[] };
+    const resultRows = Array.isArray(rows) ? rows : [];
+    return { rows: (options.camelCase ? resultRows.map(toCamelCase) : resultRows) as T[] };
   }
   createTransaction(_name: string) {
     const pool = this.pool;
@@ -26,7 +27,8 @@ export class Client {
       async queryObject<T = Record<string, unknown>>(options: QueryOptions): Promise<{ rows: T[] }> {
         if (!connection) throw new Error("Transaction not started");
         const [rows] = await connection.execute<RowDataPacket[]>(options.text, (options.args ?? []).map((value) => value === undefined ? null : value) as never[]);
-        return { rows: (options.camelCase ? rows.map(toCamelCase) : rows) as T[] };
+        const resultRows = Array.isArray(rows) ? rows : [];
+        return { rows: (options.camelCase ? resultRows.map(toCamelCase) : resultRows) as T[] };
       },
       async commit() { if (!connection) throw new Error("Transaction not started"); const active = connection; connection = undefined; try { await active.commit(); } finally { active.release(); } },
       async rollback() { if (!connection) return; const active = connection; connection = undefined; try { await active.rollback(); } finally { active.release(); } },
