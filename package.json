@@ -15,22 +15,21 @@
     "lint": "eslint api"
   },
   "dependencies": {
-    "@sentry/node": "8.55.0",
-    "bcryptjs": "2.4.3",
-    "esbuild": "^0.27.7",
-    "express": "5.2.1",
-    "jose": "6.0.0",
+    "@sentry/node": "^11.21.0",
+    "bcryptjs": "^3.0.3",
+    "esbuild": "^0.28.2",
+    "express": "^5.3.0",
+    "jose": "^6.2.19",
     "mysql2": "^3.26.0",
-    "tsx": "4.20.0"
+    "tsx": "^4.23.15"
   },
   "devDependencies": {
-    "@types/bcryptjs": "2.4.6",
-    "@types/express": "5.0.0",
-    "@types/node": "24.0.0",
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.4",
     "@types/pg": "^8.23.1",
-    "@typescript-eslint/parser": "8.40.0",
-    "eslint": "9.34.0",
+    "@typescript-eslint/parser": "^8.74.0",
+    "eslint": "^10.16.0",
     "pg": "^8.23.1",
-    "typescript": "5.9.3"
+    "typescript": "^5.9.3"
   }
 }
