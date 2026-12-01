@@ -26,29 +26,36 @@ app.use((req, _res, next) => {
   runWithTranslation(req.headers["accept-language"]?.includes("fr-") ? new FrTranslations() : new EnTranslations(), next);
 });
 
-const isDev = Environment.isDevelopmentMode();
-const jwtService = await JwtServiceImpl.newInstance(Environment.tokenSecret());
-const errorReporter = isDev ? LogErrorReporter.getInstance() : SentryErrorReporter.getInstance();
-const rateLimiter = await openRateLimiter();
-const { accountDao, syncDao, mapper } = createDaos();
-const authenticator = new BaseAuthenticator(jwtService, errorReporter, accountDao);
-const router = new Router();
+async function start(): Promise<void> {
+  const isDev = Environment.isDevelopmentMode();
+  const jwtService = await JwtServiceImpl.newInstance(Environment.tokenSecret());
+  const errorReporter = isDev ? LogErrorReporter.getInstance() : SentryErrorReporter.getInstance();
+  const rateLimiter = await openRateLimiter();
+  const { accountDao, syncDao, mapper } = createDaos();
+  const authenticator = new BaseAuthenticator(jwtService, errorReporter, accountDao);
+  const router = new Router();
 
-new AccountController({ router, accountDao, errorReporter, authenticator, rateLimiter });
-new AuthController({ router, accountDao, errorReporter, authenticator, rateLimiter });
-new DataController({ router, mapper, syncDao, errorReporter, authenticator });
+  new AccountController({ router, accountDao, errorReporter, authenticator, rateLimiter });
+  new AuthController({ router, accountDao, errorReporter, authenticator, rateLimiter });
+  new DataController({ router, mapper, syncDao, errorReporter, authenticator });
 
-app.use(router.expressRouter);
-app.use(router.methodGuard());
-app.use(express.static(fileURLToPath(new URL("../public", import.meta.url)), { index: "index.html" }));
-app.use((error: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  errorReporter.captureException(error);
-  if (res.headersSent) return;
-  res.status(error instanceof SyntaxError ? 400 : 500).json({ message: error instanceof SyntaxError ? "Invalid JSON" : "Internal server error" });
+  app.use(router.expressRouter);
+  app.use(router.methodGuard());
+  app.use(express.static(fileURLToPath(new URL("../public", import.meta.url)), { index: "index.html" }));
+  app.use((error: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    errorReporter.captureException(error);
+    if (res.headersSent) return;
+    res.status(error instanceof SyntaxError ? 400 : 500).json({ message: error instanceof SyntaxError ? "Invalid JSON" : "Internal server error" });
+  });
+
+  const port = Number(process.env.PORT || 8000);
+  app.listen(port, () => logger.info(`Node version: ${process.version}; listening on ${port}`));
+}
+
+void start().catch((error: unknown) => {
+  logger.error(error);
+  process.exitCode = 1;
 });
-
-const port = Number(process.env.PORT || 8000);
-app.listen(port, () => logger.info(`Node version: ${process.version}; listening on ${port}`));
 
 async function openRateLimiter(): Promise<RateLimiter> {
   const client = new Client(process.env.RATE_LIMIT_DATABASE_URL || Environment.mysqlDatabaseUrl());
