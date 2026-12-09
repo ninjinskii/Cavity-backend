@@ -266,30 +266,32 @@ describe("Account controller", () => {
       });
     });
 
-    it("should fail if registration code is not a number", async () => {
-      const jwtSpy = spy(jwtService, "create");
-      const daoRegisterSpy = spy(accountDao, "register");
-      const daoSelectSpy = simpleStubAsync(accountDao, "selectByEmail", [
-        fakeAccount,
-      ]);
+    for (const registrationCode of ["hello ?", "123456extra", "123456\n", "0123456", "12345", 123456, null]) {
+      it(`should reject malformed registration code ${JSON.stringify(registrationCode)}`, async () => {
+        const jwtSpy = spy(jwtService, "create");
+        const daoRegisterSpy = spy(accountDao, "register");
+        const daoSelectSpy = simpleStubAsync(accountDao, "selectByEmail", [
+          fakeAccount,
+        ]);
 
-      fakeRequestBody(mockContext, {
-        email: "abc@abc.fr",
-        registrationCode: "hello ?",
-      });
+        fakeRequestBody(mockContext, {
+          email: "abc@abc.fr",
+          registrationCode,
+        });
 
-      await accountController.confirmAccount(mockContext);
+        await accountController.confirmAccount(mockContext);
 
-      spyContext([jwtSpy, daoSelectSpy, daoRegisterSpy], () => {
-        assertSpyCall(daoSelectSpy, 0, { args: [fakeAccount.email] });
-        assertSpyCalls(daoRegisterSpy, 0);
-        assertSpyCalls(jwtSpy, 0);
-        assertStatusEquals(mockContext, 400);
-        assertBodyEquals(mockContext, {
-          message: $t.wrongRegistrationCode,
+        spyContext([jwtSpy, daoSelectSpy, daoRegisterSpy], () => {
+          assertSpyCall(daoSelectSpy, 0, { args: [fakeAccount.email] });
+          assertSpyCalls(daoRegisterSpy, 0);
+          assertSpyCalls(jwtSpy, 0);
+          assertStatusEquals(mockContext, 400);
+          assertBodyEquals(mockContext, {
+            message: $t.wrongRegistrationCode,
+          });
         });
       });
-    });
+    }
 
     it("should fail if registration code is wrong", async () => {
       const jwtSpy = spy(jwtService, "create");

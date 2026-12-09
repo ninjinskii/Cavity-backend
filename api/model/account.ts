@@ -1,3 +1,5 @@
+import { randomInt } from "node:crypto";
+
 export class Account {
   constructor(
     public id: number,
@@ -12,9 +14,7 @@ export class Account {
   }
 
   static generateRegistrationCode(): number {
-    const max = 999999;
-    const min = 100000;
-    return Math.floor(Math.random() * (max - min + 1) + min);
+    return randomInt(100_000, 1_000_000);
   }
 
   static generateSessionVersion(): string {

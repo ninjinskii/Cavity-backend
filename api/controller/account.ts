@@ -228,7 +228,7 @@ export class AccountController extends Controller {
   async confirmAccount(ctx: Context): Promise<void> {
     const confirmDto = await ctx.request.body.json() as ConfirmAccountDTO;
     const email = confirmDto.email.trim();
-    const registrationCode = confirmDto.registrationCode;
+    const registrationCode: unknown = confirmDto.registrationCode;
     const limit = await checkRateLimit(
       this.rateLimiter,
       { name: "confirmation", limit: 10, windowMs: 15 * 60_000 },
@@ -250,9 +250,12 @@ export class AccountController extends Controller {
         return json(ctx, { message: this.$t.alreadyConfirmed }, 400);
       }
 
-      const code = parseInt(registrationCode);
-
-      if (isNaN(code) || account[0].registrationCode !== code) {
+      if (
+        typeof registrationCode !== "string" ||
+        registrationCode.length !== 6 ||
+        !/^\d{6}$/.test(registrationCode) ||
+        account[0].registrationCode !== Number(registrationCode)
+      ) {
         return json(ctx, { message: this.$t.wrongRegistrationCode }, 400);
       }
 
